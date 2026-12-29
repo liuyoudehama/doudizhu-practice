@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>斗地主残局</title>
+<style>:root {
+  color-scheme: light;
+  --page: #eef1ee; --ink: #17231f; --soft: #56655f; --line: #cfd8d2;
+  --felt: #1c4a41; --felt-ink: #dcebe4; --card: #fffefb;
+  --red: #c2321d; --good: #1d6b4c; --good-bg: #d9ebe0; --bad-bg: #f6ddd6;
+  --serif: "Songti SC", "Noto Serif CJK SC", "Noto Serif SC", "Source Han Serif SC", SimSun, serif;
+  --w: min(100vw, 680px);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.6 system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
+main { width: var(--w); margin: 0 auto; padding: 16px 16px 48px; }
+h1, h2 { font-family: var(--serif); line-height: 1.25; margin: 0; }
+p { margin: 0; }
+button { font: inherit; color: inherit; background: #fff; border: 1px solid var(--line); border-radius: 8px; min-height: 46px; padding: 0 16px; cursor: pointer; touch-action: manipulation; }
+button:hover:not(:disabled) { border-color: var(--ink); }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible { outline: 3px solid #e0a21b; outline-offset: 2px; }
+button.primary { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; }
+button.link { background: none; border: 0; padding: 0 4px; min-height: 40px; color: var(--soft); text-decoration: underline; text-underline-offset: 4px; }
+
+.top { padding: 28px 0 8px; }
+.top h1 { font-size: 40px; margin-bottom: 10px; }
+.top p { max-width: 34em; color: var(--soft); }
+#progress { margin-top: 10px; color: var(--ink); font-weight: 600; }
+.tools { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; margin-top: 20px; }
+.tools label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.tools input { width: 20px; height: 20px; margin: 0; accent-color: var(--red); }
+.seg { display: flex; }
+.seg button { border-radius: 0; margin-left: -1px; }
+.seg button:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+.seg button:last-child { border-radius: 0 8px 8px 0; }
+.seg button[aria-pressed="true"] { background: var(--felt); border-color: var(--felt); color: #fff; font-weight: 600; }
+.level { margin-top: 32px; }
+.level header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.level header span { color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.level h2 { font-size: 22px; }
+.level > p { color: var(--soft); }
+.level ul { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.empty { margin-top: 32px; }
+.level li { border-bottom: 1px solid var(--line); }
+.entry { width: 100%; display: grid; grid-template-columns: 36px 1fr auto; gap: 12px; align-items: center; text-align: left; background: none; border: 0; border-radius: 0; padding: 12px 4px; }
+.entry:hover { background: #fff; }
+.no { font: 700 28px/1 var(--serif); color: var(--red); text-align: center; }
+.hands { display: grid; gap: 2px; min-width: 0; font-variant-numeric: tabular-nums; }
+.hands i { font-style: normal; color: var(--soft); display: inline-block; width: 2.6em; font-size: 14px; }
+.mark { font-size: 14px; color: var(--soft); white-space: nowrap; text-align: right; }
+.mark b { display: block; color: var(--good); }
+
+.bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.bar h1 { font-size: 22px; }
+#level { display: block; font: 14px/1.4 system-ui, sans-serif; color: var(--soft); }
+.bar h1 { text-align: center; }
+.felt { background: var(--felt); color: var(--felt-ink); border-radius: 12px; padding: 12px 12px 16px; }
+.who { display: flex; gap: 10px; align-items: baseline; margin-bottom: 6px; }
+.who span { font-size: 14px; opacity: .8; }
+
+/* 牌多时左右自动重叠，保证一行放得下 */
+.row { --cw: 56px; --ch: 80px; --room: calc(var(--w) - 58px); display: flex; min-height: var(--ch); }
+.row.small { --cw: 44px; --ch: 62px; }
+.card { flex: none; position: relative; width: var(--cw); height: var(--ch); min-height: 0; padding: 4px 0 0 5px; background: var(--card); color: #1a1a1a; border: 1px solid #9aa8a1; border-radius: 6px; display: flex; align-items: flex-start; gap: 1px; text-align: left; font-variant-numeric: tabular-nums; }
+.row > * + * { margin-left: min(5px, calc((var(--room) - var(--cw)) / (var(--n) - 1) - var(--cw))); }
+.card.red { color: var(--red); }
+.rk { font: 700 21px/1 Georgia, var(--serif); letter-spacing: -1px; }
+.st { font-size: 15px; line-height: 21px; }
+.pip { position: absolute; right: 5px; bottom: 3px; font-size: 30px; line-height: 1; }
+.small .rk { font-size: 17px; } .small .st { font-size: 12px; line-height: 17px; } .small .pip { font-size: 22px; right: 4px; }
+.jk { font: 700 17px/1.15 var(--serif); width: 1em; }
+.small .jk { font-size: 14px; }
+/* 同点数叠成一列，--step 是每张露出的高度 */
+#aiHand, #myHand { --step: 30px; align-items: flex-end; min-height: calc(var(--ch) + (var(--deep, 1) - 1) * var(--step)); }
+#aiHand { --step: 21px; }
+#myHand { margin-top: 14px; }
+.col { flex: none; width: var(--cw); display: flex; flex-direction: column; }
+.col .card + .card { margin-top: calc(var(--step) - var(--ch)); }
+#myHand .card { transition: transform .12s, background .12s; }
+#myHand .card[aria-pressed="true"] { transform: translateY(-7px); background: #ffe7a3; border-color: #c98a08; box-shadow: 0 0 0 1px #c98a08; }
+#table { min-height: 120px; padding: 8px 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+#table .lead { font: 700 22px var(--serif); }
+.faded { opacity: .45; }
+
+.status { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; padding: 2px 12px; border-radius: 8px; background: #e2e7e3; font-weight: 600; min-height: 44px; }
+.status.good { background: var(--good-bg); color: var(--good); }
+.status.bad { background: var(--bad-bg); color: #99240f; }
+#msg { min-height: 1.6em; margin: 10px 0 8px; color: var(--soft); }
+.btns { display: flex; gap: 8px; }
+.btns button { flex: 1; padding: 0 8px; }
+#result { margin-top: 18px; }
+#result h2 { font-size: 26px; margin-bottom: 8px; }
+#result .btns { margin-top: 16px; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; }
+dt { color: var(--soft); } dd { margin: 0; font-weight: 600; }
+#record { margin-top: 28px; }
+#record h2 { font-size: 17px; margin-bottom: 6px; }
+#log { list-style: none; margin: 0; padding: 0; font-size: 15px; }
+#log li { padding: 4px 0; border-top: 1px solid var(--line); }
+#log b { display: inline-block; width: 3.4em; font-weight: 600; }
+#log .ai { color: var(--soft); }
+@media (prefers-reduced-motion: reduce) { #myHand .card { transition: none; } }
+
+/* 宽屏首页分两栏 */
+@media (min-width: 900px) {
+  #library { width: 900px; }
+  .level ul { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
+}
+
+/* 矮屏手机：压缩高度，并让操作按钮始终留在屏幕内 */
+@media (max-height: 760px) {
+  #game { padding-top: 4px; }
+  .bar { margin-bottom: 2px; }
+  .felt { padding: 8px 12px 10px; }
+  .who { margin-bottom: 2px; }
+  #myHand { --ch: 68px; --step: 25px; margin-top: 8px; }
+  #aiHand, #table .row { --ch: 50px; --step: 18px; }
+  #aiHand .pip, #table .pip { font-size: 17px; }
+  #table { min-height: 96px; padding: 4px 0; gap: 4px; }
+  .status { margin-top: 6px; min-height: 40px; }
+  #msg { margin: 4px 0; }
+  #controls { position: sticky; bottom: 0; background: var(--page); padding-bottom: 8px; }
+}
+</style>
+</head>
+<body>
+<main id="library">
+  <header class="top">
+    <h1>斗地主残局</h1>
+    <p>双方明牌，你先出，先出完的赢。每一题都有必胜走法，但走错一步，电脑就不会再给你机会。</p>
+    <p id="progress"></p>
+  </header>
+  <div class="tools">
+    <div class="seg" role="group" aria-label="排列方式">
+      <button data-sort="route">学习路线</button><button data-sort="cards">牌数</button><button data-sort="level">难度</button>
+    </div>
+    <label><input type="checkbox" id="todo">只看未通关</label>
+  </div>
+  <div id="levels"></div>
+</main>
+
+<main id="game" hidden>
+  <header class="bar">
+    <button id="back" class="link">返回题库</button>
+    <h1><span id="title"></span><span id="level"></span></h1>
+    <button id="restart" class="link">重来</button>
+  </header>
+  <div class="felt">
+    <div class="who"><b>电脑</b><span id="aiCount"></span></div>
+    <div id="aiHand" class="row small"></div>
+    <div id="table" aria-live="polite"></div>
+    <div class="who"><b>你</b><span id="myCount"></span></div>
+    <div id="myHand" class="row"></div>
+  </div>
+  <div id="status" class="status"><span id="statusText" aria-live="polite"></span><button id="toggle" class="link"></button></div>
+  <div id="controls">
+    <p id="msg" aria-live="polite"></p>
+    <div class="btns">
+      <button id="pass">不要</button><button id="hint">提示</button><button id="undo">悔棋</button><button id="play" class="primary">出牌</button>
+    </div>
+  </div>
+  <section id="result" hidden></section>
+  <section id="record" hidden><h2>出牌记录</h2><ol id="log"></ol></section>
+</main>
+
+<script id="engine">var __mods={},__cache={};function __require(n){if(!__cache[n]){var m=__cache[n]={exports:{}};__mods[n](m,m.exports,__require);}return __cache[n].exports;}
+__mods["./rules"]=function(module,exports,require){'use strict';
+// 牌面规则：手牌用长度 15 的计数数组表示，下标即点数大小。
+// 3 4 5 6 7 8 9 T J Q K A 2 X(小王) D(大王)
+const CHARS = '3456789TJQKA2XD';
+const LABELS = ['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '2', '小王', '大王'];
+const N = 15;
+const SEQ_END = 12; // 顺子、连对、飞机最大到 A，即下标 < 12
+const TWO = 12, SJ = 13, BJ = 14;
+
+const T = {
+  SINGLE: 1, PAIR: 2, TRIPLE: 3, TRIPLE_1: 4, TRIPLE_2: 5,
+  STRAIGHT: 6, PAIRS: 7, PLANE: 8, PLANE_1: 9, PLANE_2: 10,
+  QUAD_1: 11, QUAD_2: 12, BOMB: 13, ROCKET: 14,
+};
+const TYPE_NAMES = {
+  1: '单张', 2: '对子', 3: '三张', 4: '三带一', 5: '三带二', 6: '顺子', 7: '连对',
+  8: '飞机', 9: '飞机带单', 10: '飞机带对', 11: '四带二', 12: '四带两对', 13: '炸弹', 14: '王炸',
+};
+
+function parse(str) {
+  const h = new Array(N).fill(0);
+  for (const ch of String(str).toUpperCase().replace(/10/g, 'T').replace(/\s+/g, '')) {
+    const r = CHARS.indexOf(ch);
+    if (r < 0) throw new Error('无法识别的牌：' + ch);
+    h[r]++;
+    if (h[r] > maxCount(r)) throw new Error(LABELS[r] + ' 的张数超出一副牌');
+  }
+  return h;
+}
+function maxCount(r) { return r >= SJ ? 1 : 4; }
+function format(h) {
+  let s = '';
+  for (let r = 0; r < N; r++) s += CHARS[r].repeat(h[r]);
+  return s;
+}
+function size(h) { let n = 0; for (let r = 0; r < N; r++) n += h[r]; return n; }
+function subtract(h, c) { return h.map((x, i) => x - c[i]); }
+function contains(h, c) { return c.every((x, i) => x <= h[i]); }
+
+// 两手牌合起来是否不超过一副牌
+function validDeal(a, b) { return a.every((x, r) => x + b[r] <= maxCount(r)); }
+
+// 从 pool 中选 k 张带牌（按点数去重），大小王不能同时带
+function pickSingles(pool, k) {
+  const out = [];
+  const cur = new Array(N).fill(0);
+  (function rec(r, left) {
+    if (left === 0) { if (!(cur[SJ] && cur[BJ])) out.push(cur.slice()); return; }
+    if (r >= N) return;
+    for (let c = Math.min(pool[r], left); c >= 0; c--) { cur[r] = c; rec(r + 1, left - c); }
+    cur[r] = 0;
+  })(0, k);
+  return out;
+}
+// 从 pool 中选 k 个点数不同的对子
+function pickPairs(pool, k) {
+  const out = [];
+  const cur = new Array(N).fill(0);
+  (function rec(r, left) {
+    if (left === 0) { out.push(cur.slice()); return; }
+    if (r > TWO) return;
+    if (pool[r] >= 2) { cur[r] = 2; rec(r + 1, left - 1); cur[r] = 0; }
+    rec(r + 1, left);
+  })(0, k);
+  return out;
+}
+
+// 枚举一手牌的所有出法。出法：{type, rank, len, size, cards}
+// rank 是主体的最小点数，len 是主体长度（顺子张数、连对对数、飞机组数）
+function allMoves(h) {
+  const out = [];
+  const add = (type, rank, len, cards) => out.push({ type, rank, len, size: size(cards), cards });
+  const body = (from, len, per) => {
+    const c = new Array(N).fill(0);
+    for (let r = from; r < from + len; r++) c[r] = per;
+    return c;
+  };
+  const without = (from, len) => h.map((x, r) => (r >= from && r < from + len ? 0 : x));
+  const withKickers = (type, rank, len, base, kickers) => {
+    for (const k of kickers) add(type, rank, len, base.map((x, i) => x + k[i]));
+  };
+
+  for (let r = 0; r < N; r++) {
+    if (h[r] >= 1) add(T.SINGLE, r, 1, body(r, 1, 1));
+    if (h[r] >= 2) add(T.PAIR, r, 1, body(r, 1, 2));
+    if (h[r] >= 3) {
+      const b = body(r, 1, 3), rest = without(r, 1);
+      add(T.TRIPLE, r, 1, b);
+      withKickers(T.TRIPLE_1, r, 1, b, pickSingles(rest, 1));
+      withKickers(T.TRIPLE_2, r, 1, b, pickPairs(rest, 1));
+    }
+    if (h[r] === 4) {
+      const b = body(r, 1, 4), rest = without(r, 1);
+      add(T.BOMB, r, 1, b);
+      withKickers(T.QUAD_1, r, 1, b, pickSingles(rest, 2));
+      withKickers(T.QUAD_2, r, 1, b, pickPairs(rest, 2));
+    }
+  }
+  const runs = (per, min, fn) => {
+    for (let s = 0; s < SEQ_END; s++) {
+      let e = s;
+      while (e < SEQ_END && h[e] >= per) { e++; if (e - s >= min) fn(s, e - s); }
+    }
+  };
+  runs(1, 5, (s, len) => add(T.STRAIGHT, s, len, body(s, len, 1)));
+  runs(2, 3, (s, len) => add(T.PAIRS, s, len, body(s, len, 2)));
+  runs(3, 2, (s, len) => {
+    const b = body(s, len, 3), rest = without(s, len);
+    add(T.PLANE, s, len, b);
+    withKickers(T.PLANE_1, s, len, b, pickSingles(rest, len));
+    withKickers(T.PLANE_2, s, len, b, pickPairs(rest, len));
+  });
+  if (h[SJ] && h[BJ]) {
+    const c = new Array(N).fill(0); c[SJ] = c[BJ] = 1;
+    add(T.ROCKET, SJ, 1, c);
+  }
+  return out;
+}
+
+// m 能否压过 last（last 为 null 表示任意出牌）
+function beats(m, last) {
+  if (!last) return true;
+  if (last.type === T.ROCKET) return false;
+  if (m.type === T.ROCKET) return true;
+  if (m.type === T.BOMB && last.type !== T.BOMB) return true;
+  return m.type === last.type && m.len === last.len && m.rank > last.rank;
+}
+function legalMoves(h, last) { return allMoves(h).filter((m) => beats(m, last)); }
+
+// 把一组牌识别成牌型。10 张以内识别结果唯一；更多张时可能有多种解释。
+function classify(cards) {
+  const n = size(cards);
+  return n ? allMoves(cards).filter((m) => m.size === n) : [];
+}
+
+module.exports = {
+  CHARS, LABELS, N, T, TYPE_NAMES, parse, format, size, subtract, contains,
+  validDeal, maxCount, allMoves, legalMoves, beats, classify,
+};
+
+};
+__mods["./solver"]=function(module,exports,require){'use strict';
+// 1v1 明牌残局求解器：记忆化搜索，返回“当前出牌方是否必胜”。
+// 玩家 0 = 你，玩家 1 = 电脑。局面：{turn, hands:[计数数组, 计数数组], last: 出法或 null}
+const R = require('./rules');
+const MAX_CARDS = 10;
+
+class Solver {
+  constructor(me, ai) {
+    if (R.size(me) > MAX_CARDS || R.size(ai) > MAX_CARDS) throw new Error('每方最多 ' + MAX_CARDS + ' 张牌');
+    // 剩余手牌用混合进制编号：每个点数一位，n 张牌最多 2^n 个编号
+    this.mult = [me, ai].map((h) => {
+      let m = 1;
+      return h.map((c) => { const x = m; m *= c + 1; return x; });
+    });
+    this.full = [me, ai];
+    this.keyIds = new Map(); // 要压的牌（牌型、长度、点数）→ 编号，0 表示任意出牌
+    this.keys = [null];
+    this.moveCache = [[], []];
+    this.memo = new Map();
+    this.distMemo = new Map();
+  }
+
+  handId(p, h) { let id = 0; for (let r = 0; r < R.N; r++) id += h[r] * this.mult[p][r]; return id; }
+
+  handOf(p, id) {
+    return this.full[p].map((c, r) => Math.floor(id / this.mult[p][r]) % (c + 1));
+  }
+
+  keyId(m) {
+    if (!m) return 0;
+    const k = m.type * 1000 + m.len * 20 + m.rank;
+    let id = this.keyIds.get(k);
+    if (id === undefined) {
+      id = this.keys.length;
+      this.keys.push({ type: m.type, len: m.len, rank: m.rank });
+      this.keyIds.set(k, id);
+    }
+    return id;
+  }
+
+  // 某手牌的全部出法，出牌多的排在前面
+  movesOf(p, id) {
+    let list = this.moveCache[p][id];
+    if (!list) {
+      list = R.allMoves(this.handOf(p, id));
+      for (const m of list) { m.key = this.keyId(m); m.next = id - this.handId(p, m.cards); }
+      list.sort((a, b) => b.size - a.size);
+      this.moveCache[p][id] = list;
+    }
+    return list;
+  }
+
+  code(p, hp, ho, k) {
+    const a = p === 0 ? hp : ho, b = p === 0 ? ho : hp;
+    return (p << 28) | (k << 20) | (a << 10) | b;
+  }
+
+  // 出牌方 p 持有 hp、对手持有 ho、要压编号 k 的牌时，p 是否必胜
+  win(p, hp, ho, k) {
+    const code = this.code(p, hp, ho, k);
+    const hit = this.memo.get(code);
+    if (hit !== undefined) return hit;
+    const list = this.movesOf(p, hp), last = this.keys[k];
+    let res = false;
+    for (let i = 0; i < list.length && !res; i++) {
+      if (list[i].next === 0 && R.beats(list[i], last)) res = true;
+    }
+    for (let i = 0; i < list.length && !res; i++) {
+      if (R.beats(list[i], last) && !this.win(1 - p, ho, list[i].next, list[i].key)) res = true;
+    }
+    if (!res && k !== 0 && !this.win(1 - p, ho, hp, 0)) res = true;
+    this.memo.set(code, res);
+    return res;
+  }
+
+  // 到分出胜负还有几手：必胜方走最快，必败方拖最久
+  dist(p, hp, ho, k) {
+    if (hp === 0 || ho === 0) return 0;
+    const code = this.code(p, hp, ho, k);
+    const hit = this.distMemo.get(code);
+    if (hit !== undefined) return hit;
+    const w = this.win(p, hp, ho, k), last = this.keys[k];
+    let best = w ? Infinity : 0;
+    const visit = (nextHp, nextK) => {
+      if (w && nextHp !== 0 && this.win(1 - p, ho, nextHp, nextK)) return;
+      const d = 1 + this.dist(1 - p, ho, nextHp, nextK);
+      best = w ? Math.min(best, d) : Math.max(best, d);
+    };
+    for (const m of this.movesOf(p, hp)) if (R.beats(m, last)) visit(m.next, m.key);
+    if (k !== 0) visit(hp, 0);
+    this.distMemo.set(code, best);
+    return best;
+  }
+
+  ids(pos) {
+    const p = pos.turn;
+    return [p, this.handId(p, pos.hands[p]), this.handId(1 - p, pos.hands[1 - p]), this.keyId(pos.last)];
+  }
+
+  solve(pos) { return this.win(...this.ids(pos)); }
+
+  // 每种合法出法是赢是输。move 为 null 表示“不要”
+  analyze(pos) {
+    const [p, hp, ho, k] = this.ids(pos);
+    const options = this.movesOf(p, hp).filter((m) => R.beats(m, pos.last)).map((m) => ({
+      move: m, win: m.next === 0 || !this.win(1 - p, ho, m.next, m.key),
+    }));
+    if (k !== 0) options.push({ move: null, win: !this.win(1 - p, ho, hp, 0) });
+    return { win: options.some((o) => o.win), options };
+  }
+
+  distance(pos) { return this.dist(...this.ids(pos)); }
+}
+
+function play(pos, move) {
+  const p = pos.turn, hands = pos.hands.slice();
+  if (move) hands[p] = R.subtract(hands[p], move.cards);
+  return { turn: 1 - p, hands, last: move };
+}
+
+module.exports = { Solver, play, MAX_CARDS };
+
+};
+__mods["./ai"]=function(module,exports,require){'use strict';
+const R = require('./rules');
+const { play } = require('./solver');
+const EXACT_DISTANCE_CARDS = 16;
+
+// 电脑出牌。必胜时走必胜步（多个时出牌最多的）；
+// 必败时让对手“正确应对数 ÷ 可选应对数”最小，打平选拖得最久的。
+function chooseMove(solver, pos) {
+  const { win, options } = solver.analyze(pos);
+  const sizeOf = (o) => (o.move ? o.move.size : 0);
+  if (win) {
+    return options.filter((o) => o.win).reduce((a, b) => (sizeOf(b) > sizeOf(a) ? b : a)).move;
+  }
+  let best = [], bestRatio = Infinity;
+  for (const o of options) {
+    const reply = solver.analyze(play(pos, o.move)).options;
+    const ratio = reply.filter((x) => x.win).length / reply.length;
+    if (ratio < bestRatio - 1e-9) { best = [o]; bestRatio = ratio; } else if (Math.abs(ratio - bestRatio) < 1e-9) best.push(o);
+  }
+  if (best.length === 1) return best[0].move;
+  // 精确计算“能拖多久”在牌多时要好几秒，此时改用出牌最少来近似
+  if (R.size(pos.hands[0]) + R.size(pos.hands[1]) > EXACT_DISTANCE_CARDS) {
+    return best.reduce((a, b) => (sizeOf(b) < sizeOf(a) ? b : a)).move;
+  }
+  let pick = best[0], far = -1;
+  for (const o of best) {
+    const d = solver.distance(play(pos, o.move));
+    if (d > far) { far = d; pick = o; }
+  }
+  return pick.move;
+}
+
+// 给玩家的提示：出牌最多的必胜步；没有则返回 undefined
+function hintMove(solver, pos) {
+  const wins = solver.analyze(pos).options.filter((o) => o.win);
+  if (!wins.length) return undefined;
+  return wins.reduce((a, b) => ((b.move ? b.move.size : 0) > (a.move ? a.move.size : 0) ? b : a)).move;
+}
+
+// 直觉打法：能压就压（先不用炸弹，用最小的）；任意出牌时从最小的牌出，尽量多出
+function intuitiveMove(pos) {
+  const moves = R.legalMoves(pos.hands[pos.turn], pos.last);
+  if (!moves.length) return null;
+  const whole = moves.find((m) => m.size === R.size(pos.hands[pos.turn]));
+  if (whole) return whole;
+  const isBomb = (m) => m.type === R.T.BOMB || m.type === R.T.ROCKET;
+  const plain = moves.filter((m) => !isBomb(m));
+  const pool = plain.length ? plain : moves;
+  const kickerSum = (m) => m.cards.reduce((s, c, r) => s + c * r, 0);
+  if (pos.last) return pool.reduce((a, b) => (b.rank - a.rank || kickerSum(b) - kickerSum(a)) < 0 ? b : a);
+  const low = pos.hands[pos.turn].findIndex((c) => c > 0);
+  const withLow = pool.filter((m) => m.cards[low] > 0);
+  return (withLow.length ? withLow : pool).reduce((a, b) =>
+    (a.size - b.size || kickerSum(b) - kickerSum(a)) < 0 ? b : a);
+}
+
+module.exports = { chooseMove, hintMove, intuitiveMove };
+
+};
+__mods["./themes"]=function(module,exports,require){'use strict';
+// 学习路线的章节，顺序即学习顺序
+module.exports = [
+  { key: 'seq', name: '顺子怎么取', desc: '顺子、连对、飞机，从哪里截，截多长。' },
+  { key: 'lead', name: '先出大牌', desc: '不从最小的出，用大牌抢牌权。' },
+  { key: 'bomb', name: '炸弹时机', desc: '什么时候炸，炸哪一手。' },
+  { key: 'kicker', name: '带什么牌', desc: '三带和四带二，该带走哪张。' },
+  { key: 'split', name: '拆牌', desc: '拆开对子、三张，甚至炸弹。' },
+  { key: 'pass', name: '忍住不要', desc: '压得过，但不一定要压。' },
+  { key: 'mix', name: '综合', desc: '几种技巧一起用。' },
+];
+
+};
+__mods["./worker"]=function(module,exports,require){'use strict';
+// 求解引擎的消息入口。正常在 Web Worker 里运行；无法创建 Worker 时由页面直接调用 handle。
+const R = require('./rules');
+const { Solver } = require('./solver');
+const { chooseMove, hintMove } = require('./ai');
+
+let solver = null;
+function handle(msg) {
+  if (msg.cmd === 'load') { solver = new Solver(R.parse(msg.me), R.parse(msg.ai)); return true; }
+  if (msg.cmd === 'choose') return chooseMove(solver, msg.pos);
+  if (msg.cmd === 'analyze') {
+    const { win, options } = solver.analyze(msg.pos);
+    return {
+      win,
+      hint: win ? hintMove(solver, msg.pos) : undefined,
+      canBeat: options.some((o) => o.move),
+      winning: options.filter((o) => o.win).map((o) => (o.move ? R.format(o.move.cards) : '')),
+    };
+  }
+  throw new Error('未知命令 ' + msg.cmd);
+}
+function start(scope) {
+  scope.onmessage = (e) => {
+    try { scope.postMessage({ id: e.data.id, result: handle(e.data) }); }
+    catch (err) { scope.postMessage({ id: e.data.id, error: String(err.message || err) }); }
+  };
+}
+module.exports = { handle, start };
+
+};
+</script>
+<script>var PUZZLES=[{"id":1,"me":"356789T","ai":"399KAA","level":"easy","theme":"seq"},{"id":2,"me":"5589TJQK","ai":"TTJJD","level":"easy","theme":"seq"},{"id":3,"me":"455667788","ai":"6622X","level":"easy","theme":"seq"},{"id":4,"me":"78899TTJJJ","ai":"6QQQD","level":"easy","theme":"seq"},{"id":5,"me":"56789TTAA","ai":"44QQ22","level":"medium","theme":"seq"},{"id":6,"me":"779TJQKA2","ai":"68882D","level":"medium","theme":"seq"},{"id":7,"me":"4456789TJ2","ai":"4777X","level":"medium","theme":"seq"},{"id":8,"me":"44462","ai":"JJKKK222","level":"easy","theme":"lead"},{"id":9,"me":"3335TJQQ2","ai":"449TTQAAA","level":"easy","theme":"lead"},{"id":10,"me":"48TTTD","ai":"333472222","level":"medium","theme":"lead"},{"id":11,"me":"55558KK","ai":"77799QXD","level":"medium","theme":"lead"},{"id":12,"me":"333447AA","ai":"JJJQQQX","level":"medium","theme":"lead"},{"id":13,"me":"333369TTKD","ai":"4TTAAAAX","level":"medium","theme":"lead"},{"id":14,"me":"3667QQA","ai":"345667778D","level":"hard","theme":"lead"},{"id":15,"me":"449TTKK2","ai":"5588TTQXD","level":"hard","theme":"lead"},{"id":16,"me":"5TQXD","ai":"66669","level":"easy","theme":"bomb"},{"id":17,"me":"9KKXD","ai":"444477AA","level":"easy","theme":"bomb"},{"id":18,"me":"8992222","ai":"3333KK","level":"easy","theme":"bomb"},{"id":19,"me":"4456778XD","ai":"899TJQ","level":"easy","theme":"bomb"},{"id":20,"me":"338KXD","ai":"TQQQQ22","level":"medium","theme":"bomb"},{"id":21,"me":"3388882D","ai":"799JJJJX","level":"medium","theme":"bomb"},{"id":22,"me":"355JJXD","ai":"44477QQQ","level":"medium","theme":"bomb"},{"id":23,"me":"469999JX","ai":"3344482D","level":"medium","theme":"bomb"},{"id":24,"me":"TTJJJQQ","ai":"4JKKKK","level":"easy","theme":"kicker"},{"id":25,"me":"66TJAAAA","ai":"TTT2X","level":"easy","theme":"kicker"},{"id":26,"me":"333488","ai":"44555577","level":"easy","theme":"kicker"},{"id":27,"me":"TTTQKKK","ai":"9TJQK222","level":"easy","theme":"kicker"},{"id":28,"me":"44589999K","ai":"5TA222","level":"medium","theme":"kicker"},{"id":29,"me":"7888TTJKKK","ai":"79TJAAAAX","level":"medium","theme":"kicker"},{"id":30,"me":"44568888JK","ai":"67JKKK22","level":"medium","theme":"kicker"},{"id":31,"me":"6777789T","ai":"6JJJQ","level":"easy","theme":"split"},{"id":32,"me":"TTT222","ai":"5555JQQQK","level":"easy","theme":"split"},{"id":33,"me":"999TTJQK","ai":"3344466TAA","level":"medium","theme":"split"},{"id":34,"me":"669TJQQQK","ai":"7892222","level":"medium","theme":"split"},{"id":35,"me":"344TJQKAA","ai":"3367TJ222D","level":"medium","theme":"split"},{"id":36,"me":"66TQQA2","ai":"4455599QKK","level":"hard","theme":"split"},{"id":37,"me":"333777JJ","ai":"666788889T","level":"hard","theme":"split"},{"id":38,"me":"5589TJJJQA","ai":"357QKK22","level":"hard","theme":"split"},{"id":39,"me":"4466TTXD","ai":"667QQKKA","level":"easy","theme":"pass"},{"id":40,"me":"578TTX","ai":"37789TQ2","level":"medium","theme":"pass"},{"id":41,"me":"34488XD","ai":"9TTTJJQKAA","level":"hard","theme":"pass"},{"id":42,"me":"5589999Q","ai":"7777TJQKKK","level":"hard","theme":"pass"},{"id":43,"me":"5567789TXD","ai":"JQQQQKK","level":"easy","theme":"mix"},{"id":44,"me":"66699D","ai":"677789TTTT","level":"medium","theme":"mix"},{"id":45,"me":"3677KKK2D","ai":"5QQAAAA","level":"medium","theme":"mix"},{"id":46,"me":"44558QQ","ai":"5589TJJJQ","level":"hard","theme":"mix"},{"id":47,"me":"55888TTTQD","ai":"8AAA22","level":"hard","theme":"mix"},{"id":48,"me":"334455588D","ai":"38899TT","level":"hard","theme":"mix"},{"id":49,"me":"44666TJQAX","ai":"556JAA22","level":"hard","theme":"mix"},{"id":50,"me":"5568992XD","ai":"56789TTKAA","level":"hard","theme":"mix"}];
+__mods["./ui"]=function(module,exports,require){'use strict';
+/* global document, window, Worker, Blob, URL, PUZZLES, __require */
+const R = require('./rules');
+const { play } = require('./solver');
+const THEMES = require('./themes');
+
+const LEVELS = [['easy', '简单'], ['medium', '中等'], ['hard', '困难']];
+const LEVEL_NAME = Object.fromEntries(LEVELS);
+const LEVEL_RANK = { easy: 0, medium: 1, hard: 2 };
+const total = (p) => p.me.length + p.ai.length;
+const AI_DELAY = 650;
+const $ = (s) => document.querySelector(s);
+
+// —— 本地存储（被浏览器禁用时静默降级）——
+const DONE = 'done.v2'; // 题目重新编号后换了键名，旧的通关记录不再沿用
+const store = {
+  get(k, d) { try { const v = window.localStorage.getItem('ddz.' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { window.localStorage.setItem('ddz.' + k, JSON.stringify(v)); } catch (e) { /* 忽略 */ } },
+};
+
+// —— 求解引擎 ——
+const engine = (() => {
+  const waiting = new Map();
+  let seq = 0, worker = null;
+  try {
+    const src = $('#engine').textContent + ';__require("./worker").start(self);';
+    worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+    worker.onmessage = ({ data }) => {
+      const w = waiting.get(data.id); waiting.delete(data.id);
+      if (data.error) w.reject(new Error(data.error)); else w.resolve(data.result);
+    };
+  } catch (e) { worker = null; }
+  return (msg) => {
+    if (!worker) return Promise.resolve().then(() => require('./worker').handle(msg));
+    return new Promise((resolve, reject) => {
+      msg.id = ++seq; waiting.set(msg.id, { resolve, reject }); worker.postMessage(msg);
+    });
+  };
+})();
+
+// —— 牌面 ——
+const SUITS = ['♠', '♥', '♣', '♦'];
+function makeCards(h, taken) { // 花色只用于显示，保证双方不重复
+  const out = [];
+  h.forEach((n, r) => { for (let i = 0; i < n; i++) out.push({ r, s: (taken[r] + i + r) % 4, id: r + '-' + (taken[r] + i) }); });
+  return out.sort((a, b) => a.r - b.r || a.s - b.s); // 同点数固定按 ♠♥♣♦ 排
+}
+function cardHtml(c, tag, extra) {
+  const joker = c.r >= 13;
+  const red = joker ? c.r === 14 : c.s % 2 === 1;
+  const name = joker ? R.LABELS[c.r] : { '♠': '黑桃', '♥': '红桃', '♣': '梅花', '♦': '方块' }[SUITS[c.s]] + R.LABELS[c.r];
+  const face = joker
+    ? `<span class="jk">${R.LABELS[c.r]}</span>`
+    : `<span class="rk">${R.LABELS[c.r]}</span><span class="st">${SUITS[c.s]}</span><span class="pip">${SUITS[c.s]}</span>`;
+  return `<${tag} class="card${red ? ' red' : ''}${joker ? ' joker' : ''}" aria-label="${name}" ${extra || ''}>${face}</${tag}>`;
+}
+const cardsText = (counts) => counts.map((n, r) => Array(n).fill(R.LABELS[r]).join(' ')).filter(Boolean).join(' ');
+const moveText = (m) => (m ? `${R.TYPE_NAMES[m.type]} ${cardsText(m.cards)}` : '不要');
+
+// —— 对局状态 ——
+let G = null;
+let token = 0; // 悔棋、换题后让还没返回的计算结果作废
+let showStatus = store.get('showStatus', true);
+
+function takeCards(list, counts) {
+  const need = counts.slice();
+  return list.filter((c) => { if (need[c.r] > 0) { need[c.r]--; return false; } return true; });
+}
+
+async function startPuzzle(p) {
+  const me = R.parse(p.me), ai = R.parse(p.ai);
+  const t = ++token;
+  G = {
+    p, pos: { turn: 0, hands: [me, ai], last: null },
+    cards: [makeCards(me, new Array(15).fill(0)), makeCards(ai, me)],
+    sel: new Set(), history: [], log: [], an: null, busy: true, over: null, msg: '',
+  };
+  $('#library').hidden = true; $('#game').hidden = false;
+  window.scrollTo(0, 0);
+  render();
+  await engine({ cmd: 'load', me: p.me, ai: p.ai });
+  if (t === token) await playerTurn(t);
+}
+
+async function playerTurn(t) {
+  G.busy = true; G.an = null; render();
+  const an = await engine({ cmd: 'analyze', pos: G.pos });
+  if (t !== token) return;
+  G.an = an; G.busy = false;
+  if (G.pos.last && !an.canBeat) G.msg = '没有能压过的牌，只能不要。';
+  render();
+}
+
+async function commit(move) {
+  const correct = G.an.winning.includes(move ? R.format(move.cards) : '');
+  G.history.push({ pos: G.pos, cards: G.cards, logLen: G.log.length, an: G.an, move, mistake: G.an.win && !correct });
+  apply(move);
+  const t = token;
+  if (finish()) return;
+  G.busy = true; render();
+  const [reply] = await Promise.all([
+    engine({ cmd: 'choose', pos: G.pos }),
+    new Promise((r) => setTimeout(r, AI_DELAY)),
+  ]);
+  if (t !== token) return;
+  apply(reply);
+  if (!finish()) await playerTurn(t);
+}
+
+function apply(move) {
+  const p = G.pos.turn;
+  G.log.push({ p, move, used: move ? G.cards[p].filter((c) => !takeCards(G.cards[p], move.cards).includes(c)) : [] });
+  if (move) G.cards = G.cards.map((l, i) => (i === p ? takeCards(l, move.cards) : l));
+  G.pos = play(G.pos, move);
+  G.sel.clear(); G.msg = '';
+}
+
+function finish() {
+  const w = G.cards.findIndex((l) => l.length === 0);
+  if (w < 0) return false;
+  G.over = w === 0 ? 'win' : 'lose'; G.busy = false;
+  if (w === 0) { const d = store.get(DONE, {}); d[G.p.id] = true; store.set(DONE, d); }
+  render();
+  $('#result').scrollIntoView({ block: 'nearest' });
+  return true;
+}
+
+function rewind(i) { // 回到第 i 次出牌之前
+  const h = G.history[i];
+  token++;
+  Object.assign(G, { pos: h.pos, cards: h.cards, an: h.an, busy: false, over: null, msg: '' });
+  G.log.length = h.logLen; G.history.length = i; G.sel.clear();
+  if (G.pos.last && !h.an.canBeat) G.msg = '没有能压过的牌，只能不要。';
+  render();
+}
+
+function selection() { // 当前选中的牌能不能出
+  const counts = new Array(15).fill(0);
+  G.cards[0].forEach((c) => { if (G.sel.has(c.id)) counts[c.r]++; });
+  if (!G.sel.size) return { move: null, why: '' };
+  const kinds = R.classify(counts);
+  if (!kinds.length) return { move: null, why: '选中的牌不成牌型。' };
+  const move = kinds.find((m) => R.beats(m, G.pos.last));
+  if (move) return { move, why: moveText(move) };
+  return { move: null, why: `${moveText(kinds[0])}，压不过电脑的${moveText(G.pos.last)}。` };
+}
+
+// —— 渲染 ——
+// 首页的三种排列。每组：{name, desc, list}
+const SORTS = {
+  route: () => THEMES.map((t, i) => ({ name: `${i + 1}. ${t.name}`, desc: t.desc, list: PUZZLES.filter((p) => p.theme === t.key) })),
+  cards: () => [[10, 14], [15, 16], [17, 20]].map(([a, b]) => ({
+    name: `${a}–${b} 张`, desc: '双方合计的张数。',
+    list: PUZZLES.filter((p) => total(p) >= a && total(p) <= b)
+      .sort((x, y) => total(x) - total(y) || LEVEL_RANK[x.level] - LEVEL_RANK[y.level] || x.id - y.id),
+  })),
+  level: () => LEVELS.map(([k, name]) => ({
+    name, desc: '', list: PUZZLES.filter((p) => p.level === k).sort((x, y) => total(x) - total(y) || x.id - y.id),
+  })),
+};
+let sort = store.get('sort', 'route');
+if (!SORTS[sort]) sort = 'route';
+let onlyTodo = store.get('onlyTodo', false);
+let libraryScroll = 0;
+
+// 按当前排列的下一题；开了“只看未通关”就跳过已通关的
+function nextPuzzle(p) {
+  const all = [].concat(...SORTS[sort]().map((g) => g.list)), done = store.get(DONE, {});
+  return all.slice(all.findIndex((x) => x.id === p.id) + 1).find((x) => !onlyTodo || !done[x.id]);
+}
+
+function renderLibrary() {
+  token++; G = null;
+  $('#game').hidden = true; $('#library').hidden = false;
+  document.querySelectorAll('[data-sort]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.sort === sort));
+  $('#todo').checked = onlyTodo;
+  const done = store.get(DONE, {});
+  $('#progress').textContent = `已通关 ${PUZZLES.filter((p) => done[p.id]).length} / ${PUZZLES.length}`;
+  const groups = SORTS[sort]().map((g) => Object.assign(g, {
+    shown: g.list.filter((p) => !onlyTodo || !done[p.id]), got: g.list.filter((p) => done[p.id]).length,
+  })).filter((g) => g.shown.length);
+  $('#levels').innerHTML = groups.map((g) => `
+    <section class="level">
+      <header><h2>${g.name}</h2><span>${g.got} / ${g.list.length}</span></header>
+      ${g.desc ? `<p>${g.desc}</p>` : ''}
+      <ul>${g.shown.map((p) => `
+      <li><button class="entry" data-id="${p.id}">
+        <span class="no">${p.id}</span>
+        <span class="hands"><span><i>电脑</i>${cardsText(R.parse(p.ai))}</span><span><i>你</i>${cardsText(R.parse(p.me))}</span></span>
+        <span class="mark">${sort === 'level' ? total(p) + ' 张' : LEVEL_NAME[p.level]}${done[p.id] ? '<b>已通关</b>' : ''}</span>
+      </button></li>`).join('')}</ul>
+    </section>`).join('') || '<p class="empty">全部通关了。关掉“只看未通关”可以重玩。</p>';
+}
+
+function backToLibrary() { renderLibrary(); window.scrollTo(0, libraryScroll); }
+
+function render() {
+  const { p, pos, cards, log } = G;
+  const mine = pos.turn === 0 && !G.busy && !G.over;
+  $('#title').textContent = `第 ${p.id} 题`;
+  // 技巧名会透露思路，只在学习路线里显示
+  const theme = THEMES.find((t) => t.key === p.theme);
+  $('#level').textContent = LEVEL_NAME[p.level] + (sort === 'route' && theme ? ' · ' + theme.name : '');
+
+  // 手牌：同点数竖着叠成一列。高度按开局时最高的一列预留，出牌后版面不跳动
+  const stacks = (el, list, tag, start) => {
+    const cols = [];
+    list.forEach((c) => { (cols[c.r] = cols[c.r] || []).push(c); });
+    const used = cols.filter(Boolean);
+    el.style.setProperty('--n', Math.max(used.length, 2));
+    el.style.setProperty('--deep', Math.max(...start));
+    el.innerHTML = used.map((col) => `<div class="col">${col.map((c) => cardHtml(c, tag, tag === 'button'
+      ? `type="button" data-card="${c.id}" aria-pressed="${G.sel.has(c.id)}"` : 'role="img"')).join('')}</div>`).join('');
+  };
+  $('#aiCount').textContent = `剩 ${cards[1].length} 张`;
+  $('#myCount').textContent = `剩 ${cards[0].length} 张`;
+  stacks($('#aiHand'), cards[1], 'span', R.parse(p.ai));
+  stacks($('#myHand'), cards[0], 'button', R.parse(p.me));
+
+  // 桌面：最近一手
+  const last = log[log.length - 1], prev = log[log.length - 2];
+  const shown = last && !last.move && prev ? prev : last;
+  $('#table').innerHTML = !last ? '<p class="lead">你先出牌</p>' : `
+    <p>${last.move ? `${last.p ? '电脑' : '你'}出了${R.TYPE_NAMES[last.move.type]}` : `${last.p ? '电脑' : '你'}不要，${last.p ? '你' : '电脑'}任意出牌`}</p>
+    <div class="row small${last.move ? '' : ' faded'}" style="--n:${Math.max(shown.used.length, 2)}">${shown.used.map((c) => cardHtml(c, 'span', 'role="img"')).join('')}</div>`;
+
+  // 状态条
+  const st = $('#status');
+  let text = '正在计算', cls = '';
+  if (G.over) { text = G.over === 'win' ? '你赢了' : '你输了'; cls = G.over === 'win' ? 'good' : 'bad'; }
+  else if (!showStatus) text = '胜负状态已隐藏';
+  else if (G.an) { text = G.an.win ? '仍然必胜' : '已不是必胜'; cls = G.an.win ? 'good' : 'bad'; }
+  if (showStatus && G.busy && G.history.length && !G.over) {
+    const h = G.history[G.history.length - 1], ok = h.an.win && !h.mistake;
+    text = ok ? '仍然必胜' : '已不是必胜'; cls = ok ? 'good' : 'bad';
+  }
+  st.className = 'status ' + cls;
+  $('#statusText').textContent = text;
+  $('#toggle').textContent = showStatus ? '隐藏' : '显示';
+  $('#toggle').hidden = !!G.over;
+
+  const s = mine ? selection() : { move: null, why: '' };
+  $('#msg').textContent = G.over ? '' : (pos.turn === 1 ? '电脑在想……' : s.why || G.msg || (mine ? (pos.last ? '选牌压过它，或者不要。' : '轮到你任意出牌。') : ''));
+  $('#play').disabled = !s.move;
+  $('#pass').disabled = !mine || !pos.last;
+  $('#pass').classList.toggle('primary', mine && !!pos.last && !G.an.canBeat);
+  $('#hint').disabled = !mine;
+  $('#undo').disabled = !G.history.length;
+  $('#controls').hidden = !!G.over;
+
+  // 结果与复盘
+  const res = $('#result');
+  res.hidden = !G.over;
+  if (G.over) {
+    const i = G.history.findIndex((h) => h.mistake);
+    const next = nextPuzzle(p);
+    res.innerHTML = G.over === 'win'
+      ? `<h2>通关</h2><p>你用 ${G.history.length} 手解开了这一题。</p><div class="btns">
+          ${next ? `<button class="primary" data-act="next">下一题</button>` : `<button class="primary" data-act="back">回到题库</button>`}
+          <button data-act="again">再来一次</button></div>`
+      : `<h2>问题出在你的第 ${i + 1} 手</h2>
+          <dl><dt>你出的</dt><dd>${moveText(G.history[i].move)}</dd><dt>应该出</dt><dd>${moveText(G.history[i].an.hint)}</dd></dl>
+          <div class="btns"><button class="primary" data-act="fix" data-i="${i}">从这一手重玩</button><button data-act="again">重新开始</button></div>`;
+  }
+
+  // 出牌记录
+  $('#record').hidden = !log.length;
+  $('#log').innerHTML = log.map((l) => `<li class="${l.p ? 'ai' : 'me'}"><b>${l.p ? '电脑' : '你'}</b>${moveText(l.move)}</li>`).join('');
+}
+
+// —— 事件 ——
+$('#levels').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-id]');
+  if (!b) return;
+  libraryScroll = window.scrollY;
+  startPuzzle(PUZZLES.find((p) => p.id === +b.dataset.id));
+});
+$('#myHand').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-card]');
+  if (!b || G.busy || G.over) return;
+  const id = b.dataset.card;
+  if (!G.sel.delete(id)) G.sel.add(id);
+  G.msg = '';
+  render();
+  const again = document.querySelector(`[data-card="${id}"]`);
+  if (again) again.focus({ preventScroll: true });
+});
+$('#play').addEventListener('click', () => { const s = selection(); if (s.move) commit(s.move); });
+$('#pass').addEventListener('click', () => commit(null));
+$('#undo').addEventListener('click', () => rewind(G.history.length - 1));
+$('#hint').addEventListener('click', () => {
+  G.sel.clear();
+  if (G.an.win) {
+    if (!G.an.hint) G.msg = '提示：这一手应该不要。';
+    else {
+      const left = takeCards(G.cards[0], G.an.hint.cards);
+      G.cards[0].forEach((c) => { if (!left.includes(c)) G.sel.add(c.id); });
+    }
+  } else G.msg = `已经没有必胜的走法。请悔棋到你的第 ${G.history.findIndex((h) => h.mistake) + 1} 手。`;
+  render();
+});
+$('#toggle').addEventListener('click', () => { showStatus = !showStatus; store.set('showStatus', showStatus); render(); });
+$('#back').addEventListener('click', backToLibrary);
+document.querySelectorAll('[data-sort]').forEach((b) => b.addEventListener('click', () => {
+  sort = b.dataset.sort; store.set('sort', sort); renderLibrary();
+}));
+$('#todo').addEventListener('change', (e) => { onlyTodo = e.target.checked; store.set('onlyTodo', onlyTodo); renderLibrary(); });
+$('#restart').addEventListener('click', () => startPuzzle(G.p));
+$('#result').addEventListener('click', (e) => {
+  const act = e.target.dataset.act;
+  if (act === 'again') startPuzzle(G.p);
+  if (act === 'back') backToLibrary();
+  if (act === 'next') startPuzzle(nextPuzzle(G.p));
+  if (act === 'fix') rewind(+e.target.dataset.i);
+});
+
+renderLibrary();
+
+};
+__require("./ui");</script>
+</body>
+</html>
